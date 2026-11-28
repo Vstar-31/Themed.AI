@@ -16,6 +16,7 @@ using Windows.Graphics;
 using WinRT;
 using ThemeManager.Core.Models;
 using ThemeManager.Integration.Skins;
+using ThemeManager.WinUI.Services;
 using ThemeManager.WinUI.ViewModels;
 
 namespace ThemeManager.WinUI.Views;
@@ -155,6 +156,14 @@ public sealed partial class SkinHostWindow : Window
             _stateTimer?.Stop();
             _viewModel.MetersUpdated -= OnMetersUpdated;
             App.ThemeService.ThemeChanged -= ThemeService_ThemeChanged;
+
+            // WebView2 must be closed explicitly or its browser controller outlives the window.
+            foreach (var (view, _) in _embeddedPages)
+            {
+                try { view.Close(); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Widget \"{Skin}\": closing an embedded WebView2 failed", _viewModel.Definition.Name); }
+            }
+            _embeddedPages.Clear();
         };
     }
 
@@ -178,35 +187,6 @@ public sealed partial class SkinHostWindow : Window
 
     // ── DispatcherQueue Helper for System Compositor ─────────────────────────
 
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private struct DispatcherQueueOptions
-    {
-        public int dwSize;
-        public int threadType;
-        public int apartmentType;
-    }
-
-    [System.Runtime.InteropServices.DllImport("CoreMessaging.dll")]
-    private static extern int CreateDispatcherQueueController(
-        [System.Runtime.InteropServices.In] DispatcherQueueOptions options,
-        [System.Runtime.InteropServices.In, System.Runtime.InteropServices.Out, System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.IUnknown)] ref object dispatcherQueueController);
-
-    private object? _dispatcherQueueController = null;
-
-    private void EnsureDispatcherQueue()
-    {
-        if (Windows.System.DispatcherQueue.GetForCurrentThread() != null) return;
-        if (_dispatcherQueueController != null) return;
-
-        var options = new DispatcherQueueOptions
-        {
-            dwSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(DispatcherQueueOptions)),
-            threadType = 2,    // DQTYPE_THREAD_CURRENT
-            apartmentType = 2  // DQTAT_COM_STA
-        };
-        CreateDispatcherQueueController(options, ref _dispatcherQueueController!);
-    }
-
     /// <summary>
     /// Enables true per-pixel transparency via a fully-transparent Composition color brush as the
     /// window's SystemBackdrop — the WinUI3-native technique (see the class remarks above for why
@@ -216,8 +196,7 @@ public sealed partial class SkinHostWindow : Window
     {
         try
         {
-            EnsureDispatcherQueue();
-            var winCompositor = new Windows.UI.Composition.Compositor();
+            var winCompositor = SystemCompositionHost.GetCompositor();
             var transparentBrush = winCompositor.CreateColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
             this.As<Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop>().SystemBackdrop = transparentBrush;
         }
