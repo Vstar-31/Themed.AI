@@ -470,7 +470,14 @@ public sealed class SkinManagerService : IDisposable
 
         var placement = scene.Widgets.FirstOrDefault(
             p => p.WidgetId.Equals(skin.Id, StringComparison.OrdinalIgnoreCase));
-        if (placement is null) return;
+        if (placement is null)
+        {
+            // Widget turned on after the world was created: add it so the world reloads with it.
+            if (!skin.Enabled) return;
+            scene.Widgets.Add(WorldActivation.NewPlacement(skin, scene.Widgets.Count));
+            await sceneService.UpsertAsync(scene);
+            return;
+        }
 
         placement.X = skin.X;
         placement.Y = skin.Y;

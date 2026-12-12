@@ -83,8 +83,14 @@ public sealed class DesktopWorldRuntime : IDisposable
         if (_dispatcher.HasThreadAccess) ApplySnapshot(snapshot); else _dispatcher.TryEnqueue(() => ApplySnapshot(snapshot));
     }
 
+    // After any world change (manual or automatic) auto-switch stays quiet for a while, so a world
+    // the user just picked is not immediately replaced by one matching the current track's mood.
+    private static readonly TimeSpan AutoSwitchCooldown = TimeSpan.FromMinutes(3);
+    private DateTime _lastSceneChangeUtc = DateTime.MinValue;
+
     private void OnSceneChanged(object? sender, DesktopScene? scene)
     {
+        _lastSceneChangeUtc = DateTime.UtcNow;
         if (_dispatcher.HasThreadAccess) RecalculateTarget(VibeSnapshotHub.Current); else _dispatcher.TryEnqueue(() => RecalculateTarget(VibeSnapshotHub.Current));
     }
 
@@ -189,6 +195,7 @@ public sealed class DesktopWorldRuntime : IDisposable
     private void QueueAutoSwitch(VibeSnapshot snapshot)
     {
         if (_autoSwitching) return;
+        if (DateTime.UtcNow - _lastSceneChangeUtc < AutoSwitchCooldown) return;
         _ = ApplyAutoSwitchAsync(snapshot);
     }
 

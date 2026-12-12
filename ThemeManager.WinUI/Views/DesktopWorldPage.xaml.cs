@@ -154,7 +154,7 @@ public sealed partial class DesktopWorldPage : Page
             Tags = new List<string> { tag, "starter" },
             Widgets = WorldActivation.CaptureCurrentWidgetLayout(),
             Effects = effects.Select(e => new SceneEffect { Type = e.Item1, Intensity = e.Item2 }).ToList(),
-            Behavior = new SceneBehavior { ReactToVibeFinder = true, ReactToMedia = true, AutoSwitch = true, MotionIntensity = motion, AudioSensitivity = sensitivity, TransitionSeconds = tag == "neon" ? 0.55 : 1.1 }
+            Behavior = new SceneBehavior { ReactToVibeFinder = true, ReactToMedia = true, AutoSwitch = false, MotionIntensity = motion, AudioSensitivity = sensitivity, TransitionSeconds = tag == "neon" ? 0.55 : 1.1 }
         };
     }
 }

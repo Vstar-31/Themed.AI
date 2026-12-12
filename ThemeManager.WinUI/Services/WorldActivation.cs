@@ -125,6 +125,16 @@ internal static class WorldActivation
             placement.Definition = skin.Clone(skin.Id);
         }
 
+        // Widgets turned on after the world was created were never stored in it.
+        foreach (var skin in byId.Values)
+        {
+            if (!skin.Enabled ||
+                scene.Widgets.Any(p => p.WidgetId.Equals(skin.Id, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            scene.Widgets.Add(NewPlacement(skin, scene.Widgets.Count));
+            changed = true;
+        }
+
         if (changed)
             await App.SceneService.UpsertAsync(scene);
     }
@@ -132,20 +142,22 @@ internal static class WorldActivation
     internal static List<SceneWidgetPlacement> CaptureCurrentWidgetLayout() =>
         App.SkinManager?.Skins
             .Where(w => w.Enabled)
-            .Select((w, index) => new SceneWidgetPlacement
-            {
-                WidgetId = w.Id,
-                X = w.X,
-                Y = w.Y,
-                Scale = 1.0,
-                Rotation = 0,
-                Opacity = Math.Clamp(w.Opacity, 0, 1),
-                ZIndex = index,
-                Visible = w.Enabled,
-                Monitor = "Primary",
-                Definition = w.Clone()
-            })
+            .Select((w, index) => NewPlacement(w, index))
             .ToList() ?? new List<SceneWidgetPlacement>();
+
+    internal static SceneWidgetPlacement NewPlacement(ThemeManager.Core.Skins.SkinDefinition w, int zIndex) => new()
+    {
+        WidgetId = w.Id,
+        X = w.X,
+        Y = w.Y,
+        Scale = 1.0,
+        Rotation = 0,
+        Opacity = Math.Clamp(w.Opacity, 0, 1),
+        ZIndex = zIndex,
+        Visible = w.Enabled,
+        Monitor = "Primary",
+        Definition = w.Clone()
+    };
 
     // ToDictionary throws on duplicate ids; last one wins, like the world restore in SkinManagerService.
     private static Dictionary<string, ThemeManager.Core.Skins.SkinDefinition> IndexById(IEnumerable<ThemeManager.Core.Skins.SkinDefinition> skins)

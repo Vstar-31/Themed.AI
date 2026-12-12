@@ -136,18 +136,23 @@ public partial class App : Application
         ThemeService = new ThemeService(ThemeRepository, themeSync.ApplyAsync);
         WeatherProvider = new ConfiguredWeatherConditionProvider(LoggerFactory.CreateLogger<ConfiguredWeatherConditionProvider>());
 
-        // Initialise (loads JSON, sets Cozy Café as active) before the window appears.
-        await ThemeService.InitializeAsync();
-
         // General preferences (startup toggle's actual source of truth is the registry itself —
         // see SettingsPage — but the Phase 7 automation schedule below lives here).
+        // Loaded before the theme so the last-used theme can be restored.
         Settings = await AppSettings.LoadAsync();
+
+        // Initialise (loads JSON, restores the last active theme, falls back to Cozy Café).
+        await ThemeService.InitializeAsync(Settings.LastActiveThemeId);
 
         // Apply the loaded theme to ResourceDictionary immediately.
         ApplyThemeToResources(ThemeService.ActiveTheme);
 
         // Subscribe to future theme changes for live updating.
-        ThemeService.ThemeChanged += (_, theme) => ApplyThemeToResources(theme);
+        ThemeService.ThemeChanged += (_, theme) =>
+        {
+            ApplyThemeToResources(theme);
+            QueuePersistLastTheme();
+        };
 
         // Assign the static property BEFORE Activate so pickers can grab the HWND.
         MainWindow = new MainWindow();
@@ -407,6 +412,33 @@ public partial class App : Application
         resources["Space5"] = 24 * d;
         resources["Space6"] = 32 * d;
         resources["Space7"] = 48 * d;
+    }
+
+    private static System.Threading.CancellationTokenSource? _lastThemeSaveCts;
+
+    // Debounced so rapid theme changes only save the settled theme.
+    private static void QueuePersistLastTheme()
+    {
+        _lastThemeSaveCts?.Cancel();
+        var cts = _lastThemeSaveCts = new System.Threading.CancellationTokenSource();
+        _ = PersistLastThemeAsync(cts.Token);
+    }
+
+    private static async Task PersistLastThemeAsync(System.Threading.CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(1500, ct);
+            var id = ThemeService.ActiveTheme.Id;
+            if (string.IsNullOrWhiteSpace(id) || id == Settings.LastActiveThemeId) return;
+            Settings.LastActiveThemeId = id;
+            await Settings.SaveAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "Failed to persist last active theme");
+        }
     }
 
     /// <summary>

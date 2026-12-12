@@ -36,11 +36,12 @@ public sealed class ThemeService : INotifyPropertyChanged, IActiveThemeProvider
         _syncWindows = syncWindows;
     }
 
-    public async Task InitializeAsync()
+    public async Task InitializeAsync(string? preferredThemeId = null)
     {
         _themes = await _repo.LoadAllAsync();
 
-        var defaultTheme = _themes.Find(t => t.Id == "cozy-default")
+        var defaultTheme = (string.IsNullOrWhiteSpace(preferredThemeId) ? null : _themes.Find(t => t.Id == preferredThemeId))
+                        ?? _themes.Find(t => t.Id == "cozy-default")
                         ?? _themes.FirstOrDefault()
                         ?? CozyDefaults.CreateDefault();
 
